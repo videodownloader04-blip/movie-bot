@@ -1,48 +1,28 @@
 import telebot
 import os
 import re
+import pytesseract
+from PIL import Image
 
 API_TOKEN = os.getenv('BOT_TOKEN')
 bot = telebot.TeleBot(API_TOKEN)
 
-@bot.message_handler(commands=['start'])
-def send_welcome(message):
-    welcome_text = "നമസ്കാരം! സിനിമയുടെ പേരും ലിങ്കും ക്യാപ്‌ഷനായി നൽകി ഫോട്ടോ അയക്കൂ."
-    bot.reply_to(message, welcome_text)
-
 @bot.message_handler(content_types=['photo'])
 def handle_photo(message):
-    caption = message.caption if message.caption else ""
+    file_info = bot.get_file(message.photo[-1].file_id)
+    downloaded_file = bot.download_file(file_info.file_path)
+    with open("temp.jpg", "wb") as new_file:
+        new_file.write(downloaded_file)
     
-    # ലിങ്ക് വേർതിരിച്ചെടുക്കാൻ
+    # മലയാളം അക്ഷരങ്ങൾ വായിക്കാൻ 'mal' എന്ന് നൽകണം
+    movie_name = pytesseract.image_to_string(Image.open("temp.jpg"), lang='mal').strip()
+    
+    caption = message.caption if message.caption else ""
     urls = re.findall(r'(https?://[^\s]+)', caption, re.IGNORECASE)
     link = urls[0] if urls else ""
     
-    # സിനിമയുടെ പേര് മാത്രം എടുക്കാൻ (ലിങ്ക് ഒഴിവാക്കി)
-    movie_name = caption
-    for url in urls:
-        movie_name = movie_name.replace(url, "")
-    movie_name = movie_name.strip()
-    
-    # സിനിമയുടെ പേര് നൽകിയില്ലെങ്കിൽ ഫോട്ടോ അയച്ചതിന് മറുപടിയായി ഫോട്ടോ സഹിതം അയക്കാൻ
     if not movie_name:
-        movie_name = "Malayalam Movie"
+        movie_name = "Movie Name Found"
 
-    # വരികൾക്കിടയിൽ കൃത്യമായ സ്പേസ് നൽകിയുള്ള ഫോർമാറ്റ്
-    formatted_text = f"""🎬 **Movie Name:** {movie_name}
-
-🌐 **Language:** Malayalam
-
-📺 **Quality:** 720p
-
-
-📥 **Download Now / Watch Now 👇**
-
-{link}"""
-    
-    # ഉപയോക്താവ് അയച്ച ഫോട്ടോയും ഒപ്പം ഈ ഫോർമാറ്റും തിരികെ അയക്കാൻ (reply_to പകരം send_photo ഉപയോഗിക്കുന്നു)
-    photo_id = message.photo[-1].file_id
-    bot.send_photo(message.chat.id, photo_id, caption=formatted_text, parse_mode='Markdown')
-
-print("ബോട്ട് പ്രവർത്തിക്കുന്നു...")
-bot.polling()
+    formatted_text = f"🎬 **Movie Name:** {movie_name}\n\n📥 **Download:**\n{link}"
+    bot.send_photo(message.chat.id, message.photo[-1].file_id, caption=formatted_text, parse_mode='Markdown')
